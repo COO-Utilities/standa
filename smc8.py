@@ -104,6 +104,7 @@ class SmcController(HardwareMotionBase):
             return True
         # For compatability with other devices
         _ = device_port
+        opened = False
         # try to open
         try:
             # Build device URI based on connection type
@@ -123,16 +124,16 @@ class SmcController(HardwareMotionBase):
             # open device
             self._axis =ximc.Axis(self.device_uri)
             self._axis.open_device()
+            opened = True
+            self.connected = True
             # get and save engine settings
             self._engine_settings = self._axis.get_engine_settings()
             # Set calb for user units(SPECIFICALLY THE MICROSTEP MODE)
             self._axis.set_calb(self.step_size_coeff, self._engine_settings.MicrostepMode)
-            self.get_limits()
+            if self.get_limits() is None:
+                raise ConnectionError("unable to read stage limits")
 
             self.report_info("Device opened successfully.")
-
-            # return true if successful
-            self.connected = True
         except ValueError as e:
             # log error
             self.report_error(f"Error opening device: {e}")
@@ -145,6 +146,13 @@ class SmcController(HardwareMotionBase):
             # log error
             self.report_error(f"Unknown error opening device: {e}")
             self.connected = False
+        # don't leave the device open if setup failed after opening it
+        if opened and not self.connected:
+            try:
+                self._axis.close_device()
+                self.report_debug("Device closed after failed connect.")
+            except Exception as e:  # pylint: disable=W0718
+                self.report_warning(f"Error closing device after failed connect: {e}")
         return self.connected
 
     def disconnect(self):
@@ -235,6 +243,9 @@ class SmcController(HardwareMotionBase):
                 :param atten: Float, absolute attenuation in dB (0. - 40.)
                 :return: True if successful, False otherwise
                 """
+        if not self.connected:
+            self.report_error("Device not open, cannot set attenuation.")
+            return False
         # check attenuation limits
         if atten is None or atten < 0.0 or atten > 40.0:
             self.report_error(f"Invalid attenuation: {atten}, cannot be < 0. or > 40.")
@@ -242,14 +253,12 @@ class SmcController(HardwareMotionBase):
         standa_pos = self.atten_to_pos(atten)
         if standa_pos < self.min_limit:
             self.report_warning(f"{standa_pos} is below limit, setting attenuation to limit.")
-            self.set_pos(self.min_limit)
-        elif standa_pos > self.max_limit:
+            return self.set_pos(self.min_limit)
+        if standa_pos > self.max_limit:
             self.report_warning(f"{standa_pos} is above limit, setting attenuation to limit.")
-            self.set_pos(self.max_limit)
-        else:
-            self.report_info(f"Setting attenuation to {atten}, position set to {standa_pos}.")
-            self.set_pos(standa_pos)
-        return True
+            return self.set_pos(self.max_limit)
+        self.report_info(f"Setting attenuation to {atten}, position set to {standa_pos}.")
+        return self.set_pos(standa_pos)
 
     def set_pos(self, position:int, abs_move:bool=True): # pylint: disable=W0221
         """
@@ -269,11 +278,13 @@ class SmcController(HardwareMotionBase):
             # set position, return true if succesful
             if abs_move:
                 self.report_info("Setting position with absolute move.")
-                self.move_abs(position)
+                if not self.move_abs(position):
+                    return False
                 self.report_info(f"Position set to: {position}")
             else:
                 self.report_info("Setting position relative to current position.")
-                self.move_rel(position)
+                if not self.move_rel(position):
+                    return False
                 self.report_info(f"Position moved by: {position}")
             return True
         except Exception as e: #pylint: disable=W0718
@@ -325,6 +336,9 @@ class SmcController(HardwareMotionBase):
             # check limits/valid inputs
             # get current position, calculate new position, check limits
             current_position = self.get_pos()
+            if current_position is None:
+                self.report_error("Cannot move relative: current position unavailable.")
+                return False
             new_position = current_position + position
             if new_position < self.min_limit or new_position > self.max_limit:
                 self.report_error(f"Position out of limits: {new_position}")
@@ -372,8 +386,6 @@ class SmcController(HardwareMotionBase):
             return: status string and variables nessesary
             libximc:: get_status()
         """
-        # TODO: bitmask checks for status flags instead of equality checks, add more status info
-        #  to logs finish implementing status checks
         # Check if connection not open
         if not self.connected:
             self.report_error("Device not open, cannot get status.")
@@ -384,19 +396,19 @@ class SmcController(HardwareMotionBase):
             self.axstat = self._axis.get_status()
             self.report_debug(f"Status: {self.axstat}")
             self.report_info(f"Position: {self.axstat.CurPosition}")
-            self._homed_and_happy_bool = True
-            # FIX: bitmask checks instead of equality
-            if self.axstat.Flags & self._state_flags.STATE_EEPROM_CONNECTED:
-                self.report_info("EEPROM connected, but not homed.")
-            elif self.axstat.Flags & self._state_flags.STATE_IS_HOMED:
+            flags = self.axstat.Flags
+            if flags & self._state_flags.STATE_EEPROM_CONNECTED:
+                self.report_info("EEPROM connected.")
+            self._homed_and_happy_bool = bool(flags & self._state_flags.STATE_IS_HOMED)
+            if self._homed_and_happy_bool:
                 self.report_info("Stage is homed and ready to move.")
             else:
                 self.report_warning("Stage is not homed and may not be ready to move.")
-                self._homed_and_happy_bool = False
 
             return self.axstat
         except Exception as e: # pylint: disable=W0718
-            # log error and return false
+            # log error and return false; homed state is unknown
+            self._homed_and_happy_bool = False
             self.report_error(f"Error getting status: {e}")
             return False
 
@@ -441,8 +453,14 @@ class SmcController(HardwareMotionBase):
         e.g.: {"1": (1, 6)} - for a filter wheel
 
         """
-        # Set limits
-        limits = self._axis.get_edges_settings()
+        if not self.connected:
+            self.report_error("Device not open, cannot get limits.")
+            return None
+        try:
+            limits = self._axis.get_edges_settings()
+        except Exception as e:  # pylint: disable=W0718
+            self.report_error(f"Error getting limits: {e}")
+            return None
         self.min_limit = limits.LeftBorder
         self.max_limit = limits.RightBorder
         self.report_info(f"Limits are: Min: {self.min_limit}, Max: {self.max_limit}")

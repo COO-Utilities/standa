@@ -13,11 +13,12 @@ maintainers = [
     { name = "Elijah Anakalea-Buckley", email = "elijahab@caltech.edu" }
 ]
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 
 dependencies = [
     "libximc>=3.1.4",
-    "hardware_device_base@git+https://github.com/COO-Utilities/hardware_device_base@v1.0.1"
+    "numpy",
+    "hardware_device_base@git+https://github.com/COO-Utilities/hardware_device_base@v1.0.2"
 ]
 
 [project.urls]
