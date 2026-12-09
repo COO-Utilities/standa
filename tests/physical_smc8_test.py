@@ -10,7 +10,8 @@ import unittest
 import time #pylint: disable=unused-import
 import ctypes #pylint: disable=unused-import
 import pytest
-pytestmark = pytest.mark.unit
+# Needs a connected stage: deselected by default, run with `pytest -m functional`
+pytestmark = pytest.mark.functional
 from smc8 import SmcController as SMC #pylint: disable=C0413,E0401
 
 ##########################
@@ -29,6 +30,11 @@ class PhysicalTest(unittest.TestCase):
         self.error_tolerance = 0.1
         self.device_connection = "192.168.29.123/00009219"
         self.connection_type = "xinet"
+
+    def tearDown(self):
+        '''Disconnect even when a test fails part way through'''
+        if self.dev is not None:
+            self.dev.disconnect()
 
     ##########################
     ## TestConnection and failure connection
@@ -58,7 +64,7 @@ class PhysicalTest(unittest.TestCase):
     ##########################
     ## Status Communication
     ##########################
-    def status_communication(self):
+    def test_status_communication(self):
         '''Status gather testing'''
         # Open connection
         self.dev = SMC()
