@@ -27,7 +27,7 @@ time.sleep(.25)
 dev.initialize() 
 
 # checks status
-status = dev.status() 
+status = dev.get_axis_status()
 
 # Homes device
 dev.home() 
@@ -62,6 +62,10 @@ Unit tests are located in `tests/` directory.
 
 TODO: Make "Mock test" for PPC102 get_position and get_status which threw errors and was removed. 
     Assumed to be due to the byte and int convertion
+
+A plain `pytest` runs only the unit tests, which mock libximc and need no hardware.
+The connection and functionality tests need a stage at the address set in their test files,
+so they are deselected unless you ask for them with `-m`.
 
 To run tests from the project root based on what you need:
 Software check:

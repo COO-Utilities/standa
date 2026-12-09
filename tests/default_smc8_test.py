@@ -8,9 +8,9 @@ import unittest
 import time #pylint: disable=unused-import
 import ctypes #pylint: disable=unused-import
 import pytest
-pytestmark = pytest.mark.unit
 from smc8 import SmcController #pylint: disable=C0413,E0401
 
+# Needs a connected stage: deselected by default, run with `pytest -m default`
 pytestmark = pytest.mark.default
 
 class ComTest(unittest.TestCase):
@@ -25,6 +25,11 @@ class ComTest(unittest.TestCase):
     error_tolerance = 0.1
     device_connection = "192.168.29.123/00009219"
     connection_type = "xinet"
+
+    def tearDown(self):
+        '''Disconnect even when a test fails part way through'''
+        if self.dev is not None:
+            self.dev.disconnect()
 
     ##########################
     ## TestConnection and failure connection
@@ -55,14 +60,14 @@ class ComTest(unittest.TestCase):
     ##########################
     ## Status Communication
     ##########################
-    def status_communication(self):
+    def test_status_communication(self):
         '''Status retrieval test'''
         self.dev = SmcController()
         time.sleep(.2)
         self.dev.connect(device_str = self.device_connection, connection_type = self.connection_type) # pylint: disable=C0301
         time.sleep(.25)
         assert self.dev.get_info()
-        status = self.dev.status()
+        status = self.dev.get_axis_status()
         assert status is not None
 
         self.dev.disconnect()

@@ -37,8 +37,10 @@ pythonpath = [
     "."
 ]
 testpaths = ["tests"]
+# default and functional tests need a connected stage; select them with -m
+addopts = "-m 'not default and not functional'"
 markers = [
-    "default: marks tests as default run set",
-    "unit: marks tests as unit tests",
-    "functional: marks tests as functional tests",
+    "default: connection tests; need a connected stage",
+    "unit: unit tests against a mocked libximc",
+    "functional: functionality tests; need a connected stage",
 ]
