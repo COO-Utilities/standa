@@ -1,5 +1,7 @@
 # Standa Controllers
 
+[![TeamCity](https://img.shields.io/github/checks-status/COO-Utilities/standa/main?label=TeamCity)](http://plum.caltech.edu:8112/buildConfiguration/CooUtilities_standa) [![version](https://img.shields.io/github/v/tag/COO-Utilities/standa?sort=semver&label=version)](https://github.com/COO-Utilities/standa/tags) ![python](https://img.shields.io/badge/python-%E2%89%A53.10-blue) <!-- teamcity-status -->
+
 Low-level Python or simplified wrapper modules to send commands to Standa controllers.
 
 ## Currently Supported Models
